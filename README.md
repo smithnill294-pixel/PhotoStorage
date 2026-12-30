@@ -32,9 +32,9 @@ npm run build
 
 ### Prerequisites
 
-- Node.js 20+
+- Node.js 24+
 - Android Studio
-- Java JDK 17
+- Java JDK 21
 
 ### Setup
 
@@ -62,13 +62,27 @@ npm run android:run
 cd android
 ./gradlew assembleDebug
 
-# Release APK
+# Release APK (unsigned; sign before distributing)
 ./gradlew assembleRelease
 ```
 
 APK files will be in:
 - Debug: `android/app/build/outputs/apk/debug/app-debug.apk`
 - Release: `android/app/build/outputs/apk/release/app-release-unsigned.apk`
+
+### Signing GitHub Actions release APKs
+
+The GitHub Actions workflow signs the release APK with a persistent keystore. Add
+these repository secrets under **Settings → Secrets and variables → Actions**:
+
+- `ANDROID_KEYSTORE_BASE64`: Base64-encoded PKCS12 keystore
+- `ANDROID_KEYSTORE_PASSWORD`: Keystore password
+- `ANDROID_KEY_ALIAS`: Key alias
+- `ANDROID_KEY_PASSWORD`: Key password
+
+Keep a secure backup of the keystore and passwords. Android updates must be signed
+with the same key; losing it means users must uninstall the app before installing
+a build signed with a replacement key. Never commit the keystore or passwords.
 
 ## 🔄 GitHub Actions CI/CD
 

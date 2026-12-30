@@ -93,6 +93,38 @@ jobs:
           cd android
           ./gradlew assembleRelease --no-daemon
 
+      - name: Sign Release APK
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          : "${ANDROID_KEYSTORE_BASE64:?Add ANDROID_KEYSTORE_BASE64 in repository Actions secrets}"
+          : "${ANDROID_KEYSTORE_PASSWORD:?Add ANDROID_KEYSTORE_PASSWORD in repository Actions secrets}"
+          : "${ANDROID_KEY_ALIAS:?Add ANDROID_KEY_ALIAS in repository Actions secrets}"
+          : "${ANDROID_KEY_PASSWORD:?Add ANDROID_KEY_PASSWORD in repository Actions secrets}"
+
+          KEYSTORE_PATH="$RUNNER_TEMP/sharesnap-release.p12"
+          UNSIGNED_APK="android/app/build/outputs/apk/release/app-release-unsigned.apk"
+          SIGNED_APK="android/app/build/outputs/apk/release/app-release.apk"
+          trap 'rm -f "$KEYSTORE_PATH"' EXIT
+
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          chmod 600 "$KEYSTORE_PATH"
+
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -n "$APKSIGNER" || { echo "Android SDK apksigner was not found"; exit 1; }
+          "$APKSIGNER" sign \
+            --ks "$KEYSTORE_PATH" \
+            --ks-key-alias "$ANDROID_KEY_ALIAS" \
+            --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
+            --key-pass env:ANDROID_KEY_PASSWORD \
+            --out "$SIGNED_APK" \
+            "$UNSIGNED_APK"
+          "$APKSIGNER" verify --verbose "$SIGNED_APK"
+
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4
         with:
@@ -104,7 +136,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ShareSnap-release
-          path: android/app/build/outputs/apk/release/app-release-unsigned.apk
+          path: android/app/build/outputs/apk/release/app-release.apk
           retention-days: 30
 
   release:
@@ -131,7 +163,7 @@ jobs:
       - name: Rename APK files
         run: |
           mv artifacts/app-debug.apk artifacts/ShareSnap-${{ github.ref_name }}-debug.apk
-          mv artifacts/app-release-unsigned.apk artifacts/ShareSnap-${{ github.ref_name }}-release.apk
+          mv artifacts/app-release.apk artifacts/ShareSnap-${{ github.ref_name }}-release.apk
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
@@ -142,7 +174,7 @@ jobs:
             
             ### 📱 Android App
             - **Debug APK**: For testing and development
-            - **Release APK**: Optimized production build
+            - **Release APK**: Optimized, signed production build
             
             ### 📋 Changelog
             - See commit history for changes
